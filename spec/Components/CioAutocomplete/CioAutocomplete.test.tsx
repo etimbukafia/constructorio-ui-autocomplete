@@ -244,6 +244,69 @@ describe('CioAutocomplete Client-Side Rendering', () => {
 
     expect(console.error).not.toHaveBeenCalled();
   });
+  describe('Keyboard accessibility', () => {
+    const renderWithResults = async () => {
+      const mockCioClient = mockCioClientJS();
+      mockCioClient.autocomplete.getAutocompleteResults = jest.fn().mockResolvedValue({
+        sections: {
+          Products: [
+            {
+              value: 'Blue Shirt',
+              matched_terms: [],
+              labels: {},
+              data: { id: 'p1', url: 'https://example.com/p1', image_url: '' },
+            },
+          ],
+        },
+        total_num_results_per_section: { Products: 1 },
+        result_id: '123',
+        request: { term: 'shirt' },
+      });
+
+      const utils = render(
+        <CioAutocomplete apiKey={DEMO_API_KEY} cioJsClient={mockCioClient} onSubmit={() => {}} />
+      );
+      const searchInput = screen.getByRole('combobox');
+      fireEvent.change(searchInput, { target: { value: 'shirt' } });
+      await screen.findAllByRole('option', undefined, { timeout: 5000 });
+      return { ...utils, searchInput };
+    };
+
+    it('Associates the default label with the input', () => {
+      render(<CioAutocomplete apiKey={DEMO_API_KEY} onSubmit={() => {}} />);
+
+      const searchInput = screen.getByRole('combobox');
+      const label = document.querySelector('label') as HTMLLabelElement | null;
+
+      expect(label?.htmlFor).toBe(searchInput.id);
+      expect(label?.control).toBe(searchInput);
+    });
+
+    it('Closes the menu when focus leaves the input via Tab/blur', async () => {
+      const { searchInput } = await renderWithResults();
+
+      expect(searchInput.getAttribute('aria-expanded')).toBe('true');
+
+      fireEvent.blur(searchInput);
+
+      expect(searchInput.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryAllByRole('option')).toHaveLength(0);
+    });
+
+    it('Provides a keyboard-operable close button', async () => {
+      const { searchInput } = await renderWithResults();
+
+      const closeButton = screen.getByRole('button', { name: 'Close' });
+      closeButton.focus();
+      expect(document.activeElement).toBe(closeButton);
+
+      fireEvent.click(closeButton);
+
+      expect(searchInput.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryAllByRole('option')).toHaveLength(0);
+    });
+  });
+
   describe('Custom UI variant', () => {
     afterEach(() => {
       window.sessionStorage.removeItem('_constructorio_custom_autosuggest_ui');
